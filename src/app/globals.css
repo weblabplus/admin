@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --foreground-rgb: 15, 23, 42;
+  --background-rgb: 244, 246, 251;
+}
+
+body {
+  color: rgb(var(--foreground-rgb));
+  background: rgb(var(--background-rgb));
+  font-family: var(--font-geologica), Geologica, ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+@layer components {
+  .admin-card {
+    @apply rounded-2xl border border-ink-100 bg-white shadow-panel;
+  }
+
+  .admin-input {
+    @apply w-full rounded-xl border border-ink-200 bg-white px-3.5 py-2.5 text-sm text-ink-900 placeholder:text-ink-300
+      focus:border-primary-500 focus:outline-none focus:ring-4 focus:ring-primary-500/10;
+  }
+
+  .admin-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-primary-600 px-4 py-2.5 text-sm font-semibold
+      text-white transition hover:bg-primary-700 focus:outline-none focus:ring-4 focus:ring-primary-500/20
+      disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .admin-btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-ink-200 bg-white px-4 py-2.5
+      text-sm font-semibold text-ink-700 transition hover:border-ink-300 hover:bg-ink-50;
+  }
+
+  .admin-label {
+    @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-ink-500;
+  }
+
+  .admin-badge {
+    @apply inline-flex items-center gap-1.5 rounded-full bg-primary-50 px-2.5 py-1 text-[11px] font-semibold
+      uppercase tracking-wide text-primary-700 ring-1 ring-inset ring-primary-100;
+  }
+
+  .admin-badge-muted {
+    @apply inline-flex items-center gap-1.5 rounded-full bg-ink-50 px-2.5 py-1 text-[11px] font-semibold
+      uppercase tracking-wide text-ink-500 ring-1 ring-inset ring-ink-100;
+  }
+}
+
+/* Διακριτική "τεχνική" υφή στο σκούρο πάνελ του login */
+.admin-grid-bg {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+::selection {
+  background: rgba(0, 114, 206, 0.18);
+}
