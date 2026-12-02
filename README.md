@@ -50,6 +50,27 @@ Endpoints που χρησιμοποιούνται: `GET/POST /api/admin/users`,
 `GET|PUT|DELETE /api/admin/users/:uid/efulfillment`,
 `POST /api/admin/users/:uid/efulfillment/refresh`.
 
+### Ρυθμίσεις φορέα (`/settings`)
+
+Όλες οι ρυθμίσεις του e-Prescription (ΗΔΥΚΑ) γίνονται **μόνο** εδώ:
+
+- **e-Fulfillment — Παραπεμπτικά**: Api-Key εφαρμογής (masked + πηγή), Base URL,
+  ανανέωση/όριο 24ώρου, «Δοκιμή Api-Key» με επιλογή χρήστη για τον έλεγχο
+- **Lab Data Repository — Αποτελέσματα**: Api-Key εφαρμογής (masked + πηγή)
+- **Στοιχεία Εργαστηρίου**: επωνυμία, ΑΦΜ, κωδικός εγκατάστασης ΕΟΠΥΥ, εφεδρική
+  ειδικότητα + στοιχεία που επιστρέφει ο φορέας· εμφάνιση κλειδώματος (cooldown 30′)
+  με ενέργεια άρσης
+
+Τα username/password κάθε χρήστη παραμένουν στη σελίδα **Χρήστες → ΗΔΥΚΑ**.
+
+Endpoints: `GET/PUT /api/admin/efulfillment/config`, `POST /api/admin/efulfillment/test`,
+`GET/PUT /api/admin/lab-repo/config`, `GET/PUT /api/lab-profile`,
+`DELETE /api/lab-profile/lock`.
+
+> Οι αντίστοιχες φόρμες αφαιρέθηκαν από την εφαρμογή χρηστών. Το API επιβάλλει
+> `role=admin` σε όλες τις εγγραφές (PUT lab-profile, PUT/DELETE efulfillment
+> credentials, admin config) — ένας γιατρός λαμβάνει 403 ακόμη και χειροκίνητα.
+
 ### Ενοποιήσεις (`/integrations`)
 
 Health checks + υπόλοιπα χρήσης για όλες τις εξωτερικές υπηρεσίες και metrics για τις
@@ -105,6 +126,9 @@ src/
     login/page.tsx        # admin-only login
     (console)/layout.tsx  # guard + shell (sidebar/topbar)
     (console)/page.tsx    # dashboard
+    (console)/users/page.tsx          # χρήστες + ΗΔΥΚΑ ανά χρήστη
+    (console)/integrations/page.tsx   # health checks & metrics
+    (console)/settings/page.tsx       # ρυθμίσεις φορέα (ΗΔΥΚΑ)
   components/
     admin-shell.tsx       # sidebar + topbar + logout
     admin-guard.tsx       # redirect σε /login χωρίς session
@@ -112,13 +136,16 @@ src/
     system-status.tsx     # health check του API
     create-user-dialog.tsx
     delete-user-dialog.tsx
+    efulfillment-dialog.tsx
     integration-card.tsx
   lib/
     auth.ts               # admin login/logout + storage (medisend.admin.*)
     auth-context.tsx      # React provider
     api.ts                # adminFetch + health
     users.ts              # τύποι/κλήσεις διαχείρισης χρηστών
+    efulfillment.ts       # στοιχεία ΗΔΥΚΑ ανά χρήστη
     integrations.ts       # τύποι/κλήσεις ελέγχου ενοποιήσεων
+    provider-settings.ts  # ρυθμίσεις φορέα (Api-Key, lab profile)
 ```
 
 ## Σημειώσεις ασφαλείας

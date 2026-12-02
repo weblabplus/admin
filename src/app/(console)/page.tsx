@@ -59,8 +59,9 @@ const MODULES: Array<{
   },
   {
     title: 'Ρυθμίσεις',
-    description: 'Παράμετροι συστήματος και επιλογές λειτουργίας.',
+    description: 'Api-Key εφαρμογής, στοιχεία εργαστηρίου και κλειδώματα φορέα.',
     icon: Settings,
+    href: '/settings',
   },
 ];
 

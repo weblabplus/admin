@@ -51,7 +51,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: 'Ενοποιήσεις', icon: Plug, href: '/integrations' },
       { label: 'Οικονομικά', icon: Wallet, soon: true },
-      { label: 'Ρυθμίσεις', icon: Settings, soon: true },
+      { label: 'Ρυθμίσεις', icon: Settings, href: '/settings' },
     ],
   },
 ];
