@@ -24,6 +24,45 @@ export interface LabIdentity {
   healthCareUnitId?: string;
 }
 
+export interface UserLabProfileState {
+  user: {
+    uid: string;
+    id?: string;
+    email: string;
+    displayName?: string;
+    role: string;
+  };
+  profile: {
+    labName?: string;
+    vatNumber?: string;
+    licenseNumber?: string;
+    doctorSpecialty?: string;
+  } | null;
+  identity: LabIdentity | null;
+  credentials?: { username: string | null; source: string; apiKeyTail: string } | null;
+  lock: { lockedAt: string; unlockAt: string; operation?: string; remainingMs?: number } | null;
+}
+
+export async function getUserLabProfile(uid: string): Promise<UserLabProfileState> {
+  return adminFetch<UserLabProfileState>(`/admin/users/${encodeURIComponent(uid)}/lab-profile`);
+}
+
+export async function saveUserLabProfile(
+  uid: string,
+  input: { labName?: string; vatNumber?: string; licenseNumber?: string; doctorSpecialty?: string }
+): Promise<{ message: string; profile: UserLabProfileState['profile']; identity: LabIdentity | null }> {
+  return adminFetch(`/admin/users/${encodeURIComponent(uid)}/lab-profile`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function clearUserLabProfile(
+  uid: string
+): Promise<{ message: string; identity: LabIdentity | null }> {
+  return adminFetch(`/admin/users/${encodeURIComponent(uid)}/lab-profile`, { method: 'DELETE' });
+}
+
 export interface LabProfileState {
   profile: {
     labName?: string;

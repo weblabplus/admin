@@ -44,15 +44,16 @@ const MODULES: Array<{
   },
   {
     title: 'Κατάλογος εξετάσεων',
-    description: 'Εξετάσεις, τιμές και αντιστοιχίσεις κωδικών.',
+    description: 'Master Data: συγχρονισμός exam_catalog, exam_loinc και παραμέτρων.',
     icon: FlaskConical,
+    href: '/exams',
   },
   {
     title: 'Ενοποιήσεις',
     description: 'Health checks και μετρικές για Vercel/Render, ΗΔΥΚΑ, Microanalysi, Hapio, Brevo, Stripe.',
     icon: Plug,
     href: '/integrations',
-  },  {
+  },    {
     title: 'Οικονομικά',
     description: 'Σύνοψη κινήσεων και παρακολούθηση εκκρεμοτήτων.',
     icon: Wallet,

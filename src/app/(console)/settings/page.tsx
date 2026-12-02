@@ -1,47 +1,52 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
-  Beaker,
   CheckCircle2,
   HeartPulse,
   KeyRound,
   Loader2,
-  Lock,
   Save,
+  Send,
   ShieldCheck,
-  Unlock,
 } from 'lucide-react';
 import {
-  clearLabRepoLock,
   getEfulfillmentConfig,
-  getLabProfile,
   getLabRepoConfig,
   saveEfulfillmentConfig,
-  saveLabProfile,
   saveLabRepoConfig,
   testEfulfillmentApiKey,
   type EfulfillmentConfigState,
-  type LabProfileState,
   type LabRepoKeyState,
 } from '@/lib/provider-settings';
+import { listGlobalCenters, saveGlobalCenter, type GlobalCenterSettings } from '@/lib/reference-centers';
 import { listUsers, type ManagedUser } from '@/lib/users';
 
 type Notice = { kind: 'success' | 'error' | 'info'; text: string } | null;
 
-function formatDateTime(value?: string | null): string {
-  if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleString('el-GR', { dateStyle: 'short', timeStyle: 'short' });
+interface CenterDraft {
+  name: string;
+  url: string;
+  resultsUrl: string;
+  documentsUrl: string;
+  documentsUsername: string;
+  documentsPassword: string;
+  requiresUser: boolean;
+  active: boolean;
 }
 
-function remaining(unlockAt: string, now: number): string {
-  const ms = Math.max(0, new Date(unlockAt).getTime() - now);
-  if (ms <= 0) return '0:00';
-  const total = Math.ceil(ms / 1000);
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+function centerDraft(center: GlobalCenterSettings): CenterDraft {
+  return {
+    name: center.name,
+    url: center.url,
+    resultsUrl: center.config.resultsUrl || '',
+    documentsUrl: center.config.documentsUrl || '',
+    documentsUsername: center.config.documentsUsername || '',
+    documentsPassword: '',
+    requiresUser: Boolean(center.config.requiresUser),
+    active: center.active,
+  };
 }
 
 export default function ProviderSettingsPage() {
@@ -62,16 +67,13 @@ export default function ProviderSettingsPage() {
   const [labRepoSaving, setLabRepoSaving] = useState(false);
   const [labRepoNotice, setLabRepoNotice] = useState<Notice>(null);
 
-  // Στοιχεία εργαστηρίου (για αποστολή αποτελεσμάτων)
-  const [labProfile, setLabProfile] = useState<LabProfileState | null>(null);
-  const [labName, setLabName] = useState('');
-  const [labVat, setLabVat] = useState('');
-  const [labLicense, setLabLicense] = useState('');
-  const [labSpecialty, setLabSpecialty] = useState('');
-  const [labSaving, setLabSaving] = useState(false);
-  const [labUnlocking, setLabUnlocking] = useState(false);
-  const [labNotice, setLabNotice] = useState<Notice>(null);
-  const [nowTick, setNowTick] = useState(Date.now());
+  // Στοιχεία εργαστηρίου: ρυθμίζονται **ανά χρήστη** (Χρήστες → Εργαστήριο)
+
+  // Κέντρα αναφοράς — κοινές ρυθμίσεις (διευθύνσεις + credentials οφειλών)
+  const [centers, setCenters] = useState<GlobalCenterSettings[]>([]);
+  const [centerDrafts, setCenterDrafts] = useState<Record<string, CenterDraft>>({});
+  const [centerBusyId, setCenterBusyId] = useState<string | null>(null);
+  const [centerNotice, setCenterNotice] = useState<Notice>(null);
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -81,22 +83,20 @@ export default function ProviderSettingsPage() {
     setLoadError(null);
 
     try {
-      const [ef, repo, profile, userList] = await Promise.all([
+      const [ef, repo, userList, centerList] = await Promise.all([
         getEfulfillmentConfig(),
         getLabRepoConfig(),
-        getLabProfile(),
         listUsers().catch(() => [] as ManagedUser[]),
+        listGlobalCenters().catch(() => [] as GlobalCenterSettings[]),
       ]);
 
       setEfConfig(ef);
       setEfBaseUrl(ef.baseUrl || '');
       setLabRepo(repo);
-      setLabProfile(profile);
-
-      setLabName(profile.profile?.labName || '');
-      setLabVat(profile.profile?.vatNumber || '');
-      setLabLicense(profile.profile?.licenseNumber || '');
-      setLabSpecialty(profile.profile?.doctorSpecialty || '');
+      setCenters(centerList);
+      const drafts: Record<string, CenterDraft> = {};
+      for (const center of centerList) drafts[center.id] = centerDraft(center);
+      setCenterDrafts(drafts);
 
       setUsers(userList);
 
@@ -114,13 +114,6 @@ export default function ProviderSettingsPage() {
   }, [load]);
 
   useEffect(() => {
-    // Το ρολόι τρέχει μόνο όταν υπάρχει ενεργό κλείδωμα (αποφυγή άσκοπων re-render).
-    if (!labProfile?.lock) return;
-    const timer = setInterval(() => setNowTick(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [labProfile?.lock]);
-
-  useEffect(() => {
     if (!efNotice) return;
     const timer = setTimeout(() => setEfNotice(null), 5000);
     return () => clearTimeout(timer);
@@ -133,15 +126,10 @@ export default function ProviderSettingsPage() {
   }, [labRepoNotice]);
 
   useEffect(() => {
-    if (!labNotice) return;
-    const timer = setTimeout(() => setLabNotice(null), 5000);
+    if (!centerNotice) return;
+    const timer = setTimeout(() => setCenterNotice(null), 5000);
     return () => clearTimeout(timer);
-  }, [labNotice]);
-
-  const lockActive = useMemo(() => {
-    if (!labProfile?.lock) return false;
-    return new Date(labProfile.lock.unlockAt).getTime() > nowTick;
-  }, [labProfile, nowTick]);
+  }, [centerNotice]);
 
   const notify = (notice: Notice) => {
     if (!notice) return null;
@@ -240,48 +228,53 @@ export default function ProviderSettingsPage() {
     }
   };
 
-  const handleSaveLabProfile = async () => {
-    setLabNotice(null);
+  const handleSaveCenter = async (center: GlobalCenterSettings) => {
+    const draft = centerDrafts[center.id];
+    if (!draft) return;
 
-    if (!labName.trim() && !labVat.trim() && !labLicense.trim()) {
-      setLabNotice({
-        kind: 'error',
-        text: 'Συμπληρώστε τουλάχιστον επωνυμία, ΑΦΜ ή κωδικό εγκατάστασης ΕΟΠΥΥ.',
-      });
+    setCenterNotice(null);
+
+    if (!draft.url.trim() || !/^https?:\/\//i.test(draft.url.trim())) {
+      setCenterNotice({ kind: 'error', text: `Το URL κλήσεων του «${center.name}» δεν είναι έγκυρο.` });
       return;
     }
+    for (const [label, value] of [
+      ['URL αποτελεσμάτων', draft.resultsUrl],
+      ['URL οφειλών', draft.documentsUrl],
+    ] as const) {
+      if (value.trim() && !/^https?:\/\//i.test(value.trim())) {
+        setCenterNotice({ kind: 'error', text: `${label}: πρέπει να ξεκινά με http(s)://` });
+        return;
+      }
+    }
 
-    setLabSaving(true);
+    setCenterBusyId(center.id);
     try {
-      await saveLabProfile({
-        labName: labName.trim(),
-        vatNumber: labVat.trim(),
-        licenseNumber: labLicense.trim(),
-        doctorSpecialty: labSpecialty.trim(),
+      await saveGlobalCenter(center.id, {
+        name: draft.name.trim(),
+        url: draft.url.trim(),
+        active: draft.active,
+        config: {
+          resultsUrl: draft.resultsUrl.trim(),
+          documentsUrl: draft.documentsUrl.trim(),
+          documentsUsername: draft.documentsUsername.trim(),
+          ...(draft.documentsPassword.trim()
+            ? { documentsPassword: draft.documentsPassword.trim() }
+            : {}),
+          requiresUser: draft.requiresUser,
+        },
       });
 
-      const fresh = await getLabProfile();
-      setLabProfile(fresh);
-      setLabNotice({ kind: 'success', text: 'Τα στοιχεία εργαστηρίου αποθηκεύτηκαν.' });
+      const fresh = await listGlobalCenters();
+      setCenters(fresh);
+      const drafts: Record<string, CenterDraft> = {};
+      for (const item of fresh) drafts[item.id] = centerDraft(item);
+      setCenterDrafts(drafts);
+      setCenterNotice({ kind: 'success', text: `Οι ρυθμίσεις «${center.name}» αποθηκεύτηκαν.` });
     } catch (err: any) {
-      setLabNotice({ kind: 'error', text: err?.message || 'Σφάλμα αποθήκευσης' });
+      setCenterNotice({ kind: 'error', text: err?.message || 'Σφάλμα αποθήκευσης' });
     } finally {
-      setLabSaving(false);
-    }
-  };
-
-  const handleClearLock = async () => {
-    setLabNotice(null);
-    setLabUnlocking(true);
-    try {
-      await clearLabRepoLock();
-      const fresh = await getLabProfile();
-      setLabProfile(fresh);
-      setLabNotice({ kind: 'success', text: 'Το κλείδωμα του φορέα αφαιρέθηκε.' });
-    } catch (err: any) {
-      setLabNotice({ kind: 'error', text: err?.message || 'Αποτυχία άρσης κλειδώματος' });
-    } finally {
-      setLabUnlocking(false);
+      setCenterBusyId(null);
     }
   };
 
@@ -507,168 +500,174 @@ export default function ProviderSettingsPage() {
         </div>
       </section>
 
-      {/* Στοιχεία εργαστηρίου */}
+
+      {/* Κέντρα αναφοράς — κοινές ρυθμίσεις */}
       <section className="admin-card p-5 sm:p-6">
         <div className="flex items-start gap-3">
-          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 ring-1 ring-inset ring-emerald-100">
-            <Beaker className="h-5 w-5" />
+          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-100">
+            <Send className="h-5 w-5" />
           </span>
           <div>
-            <h2 className="text-sm font-semibold text-ink-900">Στοιχεία Εργαστηρίου</h2>
+            <h2 className="text-sm font-semibold text-ink-900">Κέντρα Αναφοράς — κοινές ρυθμίσεις</h2>
             <p className="mt-1 text-xs leading-relaxed text-ink-400">
-              Χρησιμοποιούνται στην καταχώρηση αποτελεσμάτων. Προσυμπληρώνονται από τα Στοιχεία
-              Φορέα· ο κωδικός εγκατάστασης ΕΟΠΥΥ συμπληρώνεται χειροκίνητα.
+              Διευθύνσεις κλήσεων / αποτελεσμάτων / οφειλών και username/password οφειλών. Ισχύουν
+              για όλους τους χρήστες· τα SENDERCODE, PASSWORD (SLIS), ο κωδικός κέντρου (οφειλών) και
+              τα barcode ρυθμίζονται ανά χρήστη (Χρήστες → Κέντρα).
             </p>
           </div>
         </div>
 
-        {lockActive && labProfile?.lock && (
-          <div className="mt-4 rounded-xl border border-red-100 bg-red-50 p-4">
-            <div className="flex items-start gap-2">
-              <Lock className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
-              <div className="flex-1">
-                <p className="text-sm font-semibold text-red-800">
-                  Κλείδωμα λογαριασμού στο Lab Data Repository
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-red-700">
-                  Απομένουν{' '}
-                  <strong className="font-mono">{remaining(labProfile.lock.unlockAt, nowTick)}</strong>{' '}
-                  (έως {formatDateTime(labProfile.lock.unlockAt)}). Κάθε αποτυχημένη προσπάθεια
-                  επαναφέρει το χρονόμετρο.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void handleClearLock()}
-                  disabled={labUnlocking}
-                  className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-red-700 ring-1 ring-inset ring-red-200 transition hover:bg-red-100 disabled:opacity-60"
-                >
-                  {labUnlocking ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Unlock className="h-3.5 w-3.5" />
-                  )}
-                  Άρση κλειδώματος
-                </button>
-              </div>
-            </div>
+        {centerNotice && <div className="mt-4">{notify(centerNotice)}</div>}
+
+        {centers.length === 0 ? (
+          <p className="mt-4 rounded-xl bg-ink-50 px-4 py-3 text-sm text-ink-500">
+            Δεν υπάρχουν κέντρα αναφοράς.
+          </p>
+        ) : (
+          <div className="mt-4 space-y-4">
+            {centers.map(center => {
+              const draft = centerDrafts[center.id];
+              if (!draft) return null;
+              const busy = centerBusyId === center.id;
+
+              const patch = (value: Partial<CenterDraft>) =>
+                setCenterDrafts(current => ({
+                  ...current,
+                  [center.id]: { ...current[center.id], ...value },
+                }));
+
+              return (
+                <div key={center.id} className="rounded-xl border border-ink-100 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-ink-900">{center.name}</h3>
+                    <label className="flex items-center gap-2 text-xs text-ink-600">
+                      <input
+                        type="checkbox"
+                        checked={draft.active}
+                        onChange={e => patch({ active: e.target.checked })}
+                        className="h-4 w-4 rounded border-ink-300 text-primary-600 focus:ring-primary-500"
+                      />
+                      Ενεργό
+                    </label>
+                  </div>
+
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor={`c-name-${center.id}`} className="admin-label">
+                        Όνομα
+                      </label>
+                      <input
+                        id={`c-name-${center.id}`}
+                        value={draft.name}
+                        onChange={e => patch({ name: e.target.value })}
+                        className="admin-input"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor={`c-url-${center.id}`} className="admin-label">
+                        URL κλήσεων (SLIS)
+                      </label>
+                      <input
+                        id={`c-url-${center.id}`}
+                        value={draft.url}
+                        onChange={e => patch({ url: e.target.value })}
+                        className="admin-input font-mono text-xs"
+                        placeholder="http://host:port/SLISMESSAGE"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor={`c-results-${center.id}`} className="admin-label">
+                        URL αποτελεσμάτων
+                      </label>
+                      <input
+                        id={`c-results-${center.id}`}
+                        value={draft.resultsUrl}
+                        onChange={e => patch({ resultsUrl: e.target.value })}
+                        className="admin-input font-mono text-xs"
+                        placeholder="http://host:port/RESULTS"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor={`c-docs-${center.id}`} className="admin-label">
+                        URL οφειλών (παραστατικά)
+                      </label>
+                      <input
+                        id={`c-docs-${center.id}`}
+                        value={draft.documentsUrl}
+                        onChange={e => patch({ documentsUrl: e.target.value })}
+                        className="admin-input font-mono text-xs"
+                        placeholder="http://host:port"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor={`c-user-${center.id}`} className="admin-label">
+                        Username οφειλών
+                      </label>
+                      <input
+                        id={`c-user-${center.id}`}
+                        value={draft.documentsUsername}
+                        onChange={e => patch({ documentsUsername: e.target.value })}
+                        className="admin-input"
+                        autoComplete="off"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor={`c-pass-${center.id}`} className="admin-label">
+                        {center.config.hasDocumentsPassword
+                          ? 'Νέο password οφειλών (προαιρετικό)'
+                          : 'Password οφειλών'}
+                      </label>
+                      <input
+                        id={`c-pass-${center.id}`}
+                        type="password"
+                        value={draft.documentsPassword}
+                        onChange={e => patch({ documentsPassword: e.target.value })}
+                        className="admin-input font-mono"
+                        placeholder={center.config.hasDocumentsPassword ? '•••••••• (ορίστηκε)' : ''}
+                        autoComplete="new-password"
+                      />
+                    </div>
+                    <label className="flex items-center gap-2 self-end pb-2 text-xs text-ink-600">
+                      <input
+                        type="checkbox"
+                        checked={draft.requiresUser}
+                        onChange={e => patch({ requiresUser: e.target.checked })}
+                        className="h-4 w-4 rounded border-ink-300 text-primary-600 focus:ring-primary-500"
+                      />
+                      Απαιτεί &lt;USER&gt; (PASSWORD ανά χρήστη)
+                    </label>
+                  </div>
+
+                  <div className="mt-3 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveCenter(center)}
+                      disabled={busy}
+                      className="admin-btn-primary !py-2 !text-xs"
+                    >
+                      {busy ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Save className="h-3.5 w-3.5" />
+                      )}
+                      Αποθήκευση
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
-
-        {labNotice && <div className="mt-4">{notify(labNotice)}</div>}
-
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="lab-name" className="admin-label">
-              Επωνυμία εργαστηρίου
-            </label>
-            <input
-              id="lab-name"
-              value={labName}
-              onChange={e => setLabName(e.target.value)}
-              className="admin-input"
-              placeholder={labProfile?.identity?.labName || 'π.χ. ΔΙΑΓΝΩΣΤΙΚΟ ΕΡΓΑΣΤΗΡΙΟ'}
-            />
-          </div>
-          <div>
-            <label htmlFor="lab-vat" className="admin-label">
-              ΑΦΜ
-            </label>
-            <input
-              id="lab-vat"
-              value={labVat}
-              onChange={e => setLabVat(e.target.value.replace(/\D/g, '').slice(0, 9))}
-              className="admin-input font-mono"
-              placeholder="9 ψηφία"
-              maxLength={9}
-            />
-          </div>
-          <div>
-            <label htmlFor="lab-license" className="admin-label">
-              Κωδικός εγκατάστασης ΕΟΠΥΥ
-            </label>
-            <input
-              id="lab-license"
-              value={labLicense}
-              onChange={e => setLabLicense(e.target.value)}
-              className="admin-input font-mono"
-              placeholder="π.χ. 120-A"
-            />
-          </div>
-          <div>
-            <label htmlFor="lab-specialty" className="admin-label">
-              Ειδικότητα ιατρού (εφεδρική)
-            </label>
-            <input
-              id="lab-specialty"
-              value={labSpecialty}
-              onChange={e => setLabSpecialty(e.target.value)}
-              className="admin-input"
-              placeholder="π.χ. ΒΙΟΠΑΘΟΛΟΓΟΣ"
-            />
-          </div>
-        </div>
-
-        {labProfile?.identity && (
-          <dl className="mt-4 space-y-1.5 rounded-xl bg-ink-50/70 p-4 text-xs">
-            <div className="flex items-start justify-between gap-3">
-              <dt className="text-ink-500">Από τον φορέα</dt>
-              <dd className="text-right font-medium text-ink-800">
-                {(labProfile.identity.labName || '—') +
-                  ' · ΑΦΜ ' +
-                  (labProfile.identity.vatNumber || '—')}
-              </dd>
-            </div>
-            <div className="flex items-start justify-between gap-3">
-              <dt className="text-ink-500">Κωδικοί μονάδας</dt>
-              <dd className="max-w-[65%] break-words text-right font-mono text-ink-700">
-                {[
-                  labProfile.identity.examCenterId
-                    ? `examCenterId: ${labProfile.identity.examCenterId}`
-                    : null,
-                  labProfile.identity.userUnitId ? `userUnitId: ${labProfile.identity.userUnitId}` : null,
-                  labProfile.identity.healthCareUnitId
-                    ? `healthCareUnitId: ${labProfile.identity.healthCareUnitId}`
-                    : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ') || '—'}
-              </dd>
-            </div>
-            {labProfile.credentials && (
-              <div className="flex items-start justify-between gap-3">
-                <dt className="text-ink-500">Χρήστης φορέα</dt>
-                <dd className="text-right font-medium text-ink-800">
-                  {(labProfile.credentials.username || '—') + ' '}
-                  <span className="font-mono text-ink-400">
-                    ({labProfile.credentials.apiKeyTail})
-                  </span>
-                </dd>
-              </div>
-            )}
-          </dl>
-        )}
-
-        <div className="mt-4 flex justify-end">
-          <button
-            type="button"
-            onClick={() => void handleSaveLabProfile()}
-            disabled={labSaving}
-            className="admin-btn-primary"
-          >
-            {labSaving ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Save className="h-4 w-4" />
-            )}
-            Αποθήκευση στοιχείων
-          </button>
-        </div>
       </section>
 
       <p className="text-[11px] leading-relaxed text-ink-400">
         Τα username/password κάθε χρήστη για τον φορέα ρυθμίζονται στη σελίδα{' '}
-        <strong className="text-ink-600">Χρήστες → ΗΔΥΚΑ</strong>. Οι υπόλοιπες ρυθμίσεις (Api-Key
-        εφαρμογής, στοιχεία εργαστηρίου) είναι κοινές για όλους.
+        <strong className="text-ink-600">Χρήστες → ΗΔΥΚΑ</strong>, τα στοιχεία εργαστηρίου
+        (επωνυμία, ΑΦΜ, κωδικός ΕΟΠΥΥ) στη σελίδα{' '}
+        <strong className="text-ink-600">Χρήστες → Εργαστήριο</strong> και τα SENDERCODE /
+        PASSWORD / κωδικός κέντρου / barcode στη σελίδα{' '}
+        <strong className="text-ink-600">Χρήστες → Κέντρα</strong>. Εδώ ρυθμίζονται μόνο τα κοινά
+        στοιχεία (Api-Key εφαρμογής, διευθύνσεις κέντρων).
       </p>
     </div>
   );

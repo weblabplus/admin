@@ -43,7 +43,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: 'Χρήστες', icon: Users, href: '/users' },
       { label: 'Ραντεβού', icon: CalendarDays, soon: true },
-      { label: 'Εξετάσεις', icon: FlaskConical, soon: true },
+      { label: 'Εξετάσεις', icon: FlaskConical, href: '/exams' },
     ],
   },
   {

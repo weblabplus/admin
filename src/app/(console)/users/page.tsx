@@ -3,11 +3,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Beaker,
   CheckCircle2,
   KeyRound,
+  Link2,
   Loader2,
   RefreshCw,
   Search,
+  Send,
   ShieldCheck,
   Trash2,
   UserPlus,
@@ -27,6 +30,9 @@ import {
 import { CreateUserDialog } from '@/components/create-user-dialog';
 import { DeleteUserDialog } from '@/components/delete-user-dialog';
 import { EfulfillmentDialog } from '@/components/efulfillment-dialog';
+import { LabProfileDialog } from '@/components/lab-profile-dialog';
+import { ReferenceCentersDialog } from '@/components/reference-centers-dialog';
+import { BookingLinkDialog } from '@/components/booking-link-dialog';
 
 const ROLE_STYLES: Record<UserRole, string> = {
   admin: 'bg-violet-50 text-violet-700 ring-violet-100',
@@ -67,6 +73,9 @@ export default function UsersPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<ManagedUser | null>(null);
   const [pendingEfulfillment, setPendingEfulfillment] = useState<ManagedUser | null>(null);
+  const [pendingLabProfile, setPendingLabProfile] = useState<ManagedUser | null>(null);
+  const [pendingCenters, setPendingCenters] = useState<ManagedUser | null>(null);
+  const [pendingBookingLink, setPendingBookingLink] = useState<ManagedUser | null>(null);
   const [busyRoleUid, setBusyRoleUid] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
 
@@ -383,6 +392,33 @@ export default function UsersPage() {
                           </button>
                           <button
                             type="button"
+                            onClick={() => setPendingLabProfile(user)}
+                            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50"
+                            title="Στοιχεία εργαστηρίου για αποστολή αποτελεσμάτων"
+                          >
+                            <Beaker className="h-3.5 w-3.5" />
+                            Εργαστήριο
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPendingCenters(user)}
+                            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50"
+                            title="Κέντρα αναφοράς: SENDERCODE, PASSWORD, barcode"
+                          >
+                            <Send className="h-3.5 w-3.5" />
+                            Κέντρα
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPendingBookingLink(user)}
+                            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-50"
+                            title="Σύνδεσμος online ραντεβού (ασθενείς)"
+                          >
+                            <Link2 className="h-3.5 w-3.5" />
+                            Link
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => setPendingDelete(user)}
                             disabled={self}
                             className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:text-ink-300 disabled:hover:bg-transparent"
@@ -457,6 +493,28 @@ export default function UsersPage() {
           user={pendingEfulfillment}
           onClose={() => setPendingEfulfillment(null)}
           onChanged={() => void load()}
+        />
+      )}
+
+      {pendingLabProfile && (
+        <LabProfileDialog
+          user={pendingLabProfile}
+          onClose={() => setPendingLabProfile(null)}
+          onChanged={() => void load()}
+        />
+      )}
+
+      {pendingCenters && (
+        <ReferenceCentersDialog
+          user={pendingCenters}
+          onClose={() => setPendingCenters(null)}
+        />
+      )}
+
+      {pendingBookingLink && (
+        <BookingLinkDialog
+          user={pendingBookingLink}
+          onClose={() => setPendingBookingLink(null)}
         />
       )}
     </div>

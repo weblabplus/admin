@@ -50,26 +50,89 @@ Endpoints που χρησιμοποιούνται: `GET/POST /api/admin/users`,
 `GET|PUT|DELETE /api/admin/users/:uid/efulfillment`,
 `POST /api/admin/users/:uid/efulfillment/refresh`.
 
+### Links ραντεβού
+
+Οι σύνδεσμοι **online ραντεβού (ασθενείς)** εμφανίζονται **ανά χρήστη** από τη σελίδα
+**Χρήστες → Link** (προβολή, αντιγραφή, άνοιγμα, ανανέωση). Δεν υπάρχει ξεχωριστή
+κατηγορία «Links»· το endpoint `GET /api/admin/booking-links` παραμένει διαθέσιμο για
+μελλοντική χρήση.
+
+Απαιτείται `NEXT_PUBLIC_BOOKING_URL` στο `.env.local` του admin (ίδιο booking app με το
+frontend).
+
+### Εξετάσεις (`/exams`)
+
+**Διαχείριση Βάσης Δεδομένων** — συγχρονισμός Master Data από το ΗΔΙΚΑ:
+
+- Κάρτες κατάστασης: `exam_catalog` (πλήθος, φόρτωση) και `exam_loinc` (103.480)
+- **Συγχρονισμός exam_catalog** — κατέβασμα όλων των εξετάσεων
+- **Συγχρονισμός exam_loinc** — κατέβασμα όλων των LOINC κωδικών
+- **Παράμετροι εξετάσεων (Master Data)** — σύγχρονος συγχρονισμός `exam_parameters` /
+  `exam_catalog`, με στατιστικά (εξετάσεις, γραμμές, τελευταία ενημέρωση, τελευταίο
+  αποτέλεσμα/σφάλμα)
+- Auto-refresh κάθε 5s, πρόοδος ανά σελίδα/φάση, μηνύματα ολοκλήρωσης
+
+Endpoints (admin only): `GET /api/admin/sync/status`,
+`POST /api/admin/sync/exam-catalog`, `POST /api/admin/sync/exam-loinc`,
+`POST /api/admin/sync/exam-parameters`.
+
+> Η ενότητα αφαιρέθηκε πλήρως από τις Ρυθμίσεις της εφαρμογής χρηστών — δεν
+> εμφανίζεται ούτε σε admins εκεί.
+
 ### Ρυθμίσεις φορέα (`/settings`)
 
-Όλες οι ρυθμίσεις του e-Prescription (ΗΔΥΚΑ) γίνονται **μόνο** εδώ:
+Εδώ ρυθμίζονται **μόνο οι κοινές ρυθμίσεις της εφαρμογής** (ΗΔΥΚΑ):
 
 - **e-Fulfillment — Παραπεμπτικά**: Api-Key εφαρμογής (masked + πηγή), Base URL,
   ανανέωση/όριο 24ώρου, «Δοκιμή Api-Key» με επιλογή χρήστη για τον έλεγχο
 - **Lab Data Repository — Αποτελέσματα**: Api-Key εφαρμογής (masked + πηγή)
-- **Στοιχεία Εργαστηρίου**: επωνυμία, ΑΦΜ, κωδικός εγκατάστασης ΕΟΠΥΥ, εφεδρική
-  ειδικότητα + στοιχεία που επιστρέφει ο φορέας· εμφάνιση κλειδώματος (cooldown 30′)
-  με ενέργεια άρσης
 
-Τα username/password κάθε χρήστη παραμένουν στη σελίδα **Χρήστες → ΗΔΥΚΑ**.
+Οι ρυθμίσεις **ανά χρήστη** γίνονται από τη σελίδα **Χρήστες** (κουμπιά σε κάθε γραμμή):
 
-Endpoints: `GET/PUT /api/admin/efulfillment/config`, `POST /api/admin/efulfillment/test`,
-`GET/PUT /api/admin/lab-repo/config`, `GET/PUT /api/lab-profile`,
+| Κουμπί | Τι ρυθμίζει | Endpoints |
+|---|---|---|
+| **ΗΔΥΚΑ** | username/password φορέα, κατάσταση σύνδεσης, refresh, διαγραφή | `GET/PUT/DELETE /api/admin/users/:uid/efulfillment`, `POST .../refresh` |
+| **Εργαστήριο** | επωνυμία, ΑΦΜ, κωδικός ΕΟΠΥΥ, εφεδρική ειδικότητα (διαφορετικά για κάθε χρήστη) | `GET/PUT/DELETE /api/admin/users/:uid/lab-profile` |
+| **Κέντρα** | SENDERCODE, PASSWORD (SLIS), **κωδικός κέντρου (οφειλών)**, barcode — ανά κέντρο και χρήστη· **κατάργηση ρύθμισης** (ο χρήστης μένει χωρίς κέντρο) | `GET /api/admin/users/:uid/reference-centers`, `PUT/DELETE .../:centerId` |
+| **Link** | Σύνδεσμος online ραντεβού (ασθενείς) του χρήστη — προβολή, αντιγραφή, άνοιγμα, **ανανέωση** (ακυρώνει το παλιό) | `GET /api/admin/users/:uid/booking-link`, `POST .../booking-link/rotate` |
+
+> **Ρυθμίσεις ανά χρήστη = υποχρεωτικές.** Αν ένας χρήστης δεν έχει ρύθμιση για κέντρο
+> (`user_reference_centers` χωρίς row), το κέντρο **δεν** είναι διαθέσιμο γι' αυτόν:
+> το `GET /api/reference-centers` επιστρέφει μόνο τα ορισμένα κέντρα, η αποστολή/προεπισκόπηση
+> επιστρέφει `CENTER_NOT_CONFIGURED` και ο συγχρονισμός οφειλών `CENTER_NOT_CONFIGURED`.
+> Το `DELETE` του per-user endpoint **καταργεί τη ρύθμιση** (δεν διαγράφει το κέντρο).
+
+### Κέντρα Αναφοράς — κοινές ρυθμίσεις (`/settings`)
+
+Στη σελίδα Ρυθμίσεων υπάρχει η ενότητα **Κέντρα Αναφοράς — κοινές ρυθμίσεις**:
+
+- Όνομα, URL κλήσεων (SLIS), URL αποτελεσμάτων, URL οφειλών (παραστατικά),
+  username/password οφειλών, `requiresUser`, ενεργό
+- Endpoints: `GET /api/admin/reference-centers`, `PUT /api/reference-centers/:id`
+  (δέχεται μόνο τα κοινά πεδία — τα per-user αγνοούνται)
+
+Ο κωδικός κέντρου (οφειλών) **δεν** είναι κοινός: ορίζεται ανά χρήστη και
+χρησιμοποιείται στον συγχρονισμό παραστατικών (`resolveDocumentsConfig(center, override)`
+→ user override › κοινό › env).
+
+Οι αποστολές/αποτελέσματα χρησιμοποιούν **merged** ρυθμίσεις: κοινές + override χρήστη
+(`user_reference_centers`), με το `getCenterForUser` να κάνει το merge (και να επιστρέφει
+`null` όταν δεν υπάρχει override για τον χρήστη).
+
+> Οι φόρμες κέντρων αφαιρέθηκαν από την εφαρμογή χρηστών (read-only κάρτα). Το API
+> επιστρέφει μόνο `hasPassword`/`hasDocumentsPassword` — ποτέ τα passwords.
+
+> Τα στοιχεία εργαστηρίου αποθηκεύονται **ανά χρήστη** (`LAB_PROFILE:<userId>`) και
+> χρησιμοποιούνται στην αποστολή αποτελεσμάτων. Η κάρτα «Στοιχεία Εργαστηρίου» στην
+> εφαρμογή χρηστών είναι read-only και δείχνει τα δικά του στοιχεία.
+
+Endpoints εφαρμογής: `GET/PUT /api/admin/efulfillment/config`,
+`POST /api/admin/efulfillment/test`, `GET/PUT /api/admin/lab-repo/config`,
 `DELETE /api/lab-profile/lock`.
 
 > Οι αντίστοιχες φόρμες αφαιρέθηκαν από την εφαρμογή χρηστών. Το API επιβάλλει
-> `role=admin` σε όλες τις εγγραφές (PUT lab-profile, PUT/DELETE efulfillment
-> credentials, admin config) — ένας γιατρός λαμβάνει 403 ακόμη και χειροκίνητα.
+> `role=admin` σε όλες τις εγγραφές (lab-profile ανά χρήστη, efulfillment credentials,
+> admin config) — ένας γιατρός λαμβάνει 403 ακόμη και χειροκίνητα.
 
 ### Ενοποιήσεις (`/integrations`)
 
@@ -128,6 +191,7 @@ src/
     (console)/page.tsx    # dashboard
     (console)/users/page.tsx          # χρήστες + ΗΔΥΚΑ ανά χρήστη
     (console)/integrations/page.tsx   # health checks & metrics
+    (console)/exams/page.tsx          # Διαχείριση Βάσης Δεδομένων (Master Data sync)
     (console)/settings/page.tsx       # ρυθμίσεις φορέα (ΗΔΥΚΑ)
   components/
     admin-shell.tsx       # sidebar + topbar + logout
@@ -137,6 +201,8 @@ src/
     create-user-dialog.tsx
     delete-user-dialog.tsx
     efulfillment-dialog.tsx
+    lab-profile-dialog.tsx
+    reference-centers-dialog.tsx
     integration-card.tsx
   lib/
     auth.ts               # admin login/logout + storage (medisend.admin.*)
@@ -146,6 +212,9 @@ src/
     efulfillment.ts       # στοιχεία ΗΔΥΚΑ ανά χρήστη
     integrations.ts       # τύποι/κλήσεις ελέγχου ενοποιήσεων
     provider-settings.ts  # ρυθμίσεις φορέα (Api-Key, lab profile)
+    reference-centers.ts  # κοινές & ανά-χρήστη ρυθμίσεις κέντρων
+    exams.ts              # Master Data sync (exam_catalog / exam_loinc / παράμετροι)
+    booking-links.ts      # links online ραντεβού (build + admin endpoints)
 ```
 
 ## Σημειώσεις ασφαλείας
