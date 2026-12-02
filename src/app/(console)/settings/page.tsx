@@ -114,9 +114,11 @@ export default function ProviderSettingsPage() {
   }, [load]);
 
   useEffect(() => {
+    // Το ρολόι τρέχει μόνο όταν υπάρχει ενεργό κλείδωμα (αποφυγή άσκοπων re-render).
+    if (!labProfile?.lock) return;
     const timer = setInterval(() => setNowTick(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [labProfile?.lock]);
 
   useEffect(() => {
     if (!efNotice) return;
