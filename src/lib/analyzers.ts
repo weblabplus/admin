@@ -1,0 +1,188 @@
+'use client';
+
+import { getAdminTokenSync } from '@/lib/auth';
+
+/** Analyzer/instrument types — ευθυγραμμισμένα με το astra API. */
+
+export type AnalyzerProtocol = 'ASTM' | 'HL7';
+export type AnalyzerMode = 'server' | 'client';
+export type RuntimeState =
+  | 'stopped'
+  | 'listening'
+  | 'connecting'
+  | 'connected'
+  | 'disconnected'
+  | 'error';
+
+export interface AnalyzerOptions {
+  ackTimeoutMs: number;
+  reconnectMs: number;
+  frameSize: number;
+  checksum: boolean;
+  hl7Version: string;
+  orderMessageType: string;
+}
+
+export interface AnalyzerRuntime {
+  instrumentId: string;
+  code: string;
+  mode: AnalyzerMode;
+  protocol: AnalyzerProtocol;
+  host: string | null;
+  port: number;
+  state: RuntimeState;
+  peer: string | null;
+  lastError: string | null;
+  since: string;
+}
+
+export interface Analyzer {
+  id: string;
+  code: string;
+  name: string;
+  model: string | null;
+  protocol: AnalyzerProtocol;
+  mode: AnalyzerMode;
+  host: string | null;
+  port: number;
+  profile: string;
+  enabled: boolean;
+  options: AnalyzerOptions;
+  runtime?: AnalyzerRuntime | null;
+}
+
+export interface AnalyzerInput {
+  code: string;
+  name: string;
+  model?: string | null;
+  protocol: AnalyzerProtocol;
+  mode: AnalyzerMode;
+  host?: string | null;
+  port: number;
+  profile?: string;
+  enabled?: boolean;
+  options?: Partial<AnalyzerOptions>;
+}
+
+export interface AnalyzerProfile {
+  name: string;
+  label: string;
+  protocols: AnalyzerProtocol[];
+  defaults?: Partial<AnalyzerOptions>;
+}
+
+export interface AnalyzerMessage {
+  id: string;
+  instrumentId: string | null;
+  direction: 'in' | 'out';
+  protocol: AnalyzerProtocol;
+  mode: AnalyzerMode | null;
+  messageType: string | null;
+  controlId: string | null;
+  status: string | null;
+  error: string | null;
+  payload: string;
+  createdAt: string;
+}
+
+export const RUNTIME_LABELS: Record<RuntimeState, string> = {
+  connected: 'Συνδεδεμένος',
+  listening: 'Σε αναμονή',
+  connecting: 'Σύνδεση…',
+  disconnected: 'Αποσυνδεδεμένος',
+  error: 'Σφάλμα',
+  stopped: 'Ανενεργός',
+};
+
+export const PROTOCOL_LABELS: Record<AnalyzerProtocol, string> = {
+  ASTM: 'ASTM E1394',
+  HL7: 'HL7 v2 / MLLP',
+};
+
+export const MODE_LABELS: Record<AnalyzerMode, string> = {
+  server: 'Server (αναμονή)',
+  client: 'Client (σύνδεση)',
+};
+
+async function astraFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = getAdminTokenSync();
+  let res: Response;
+
+  try {
+    res = await fetch(`/api/astra${path}`, {
+      ...init,
+      cache: 'no-store',
+      headers: {
+        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...init.headers,
+      },
+    });
+  } catch {
+    throw new Error('Δεν είναι δυνατή η επικοινωνία με το admin API.');
+  }
+
+  const text = await res.text();
+  let data: unknown = {};
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { error: text.slice(0, 300) };
+    }
+  }
+
+  if (!res.ok) {
+    throw new Error((data as { error?: string }).error || `HTTP ${res.status}`);
+  }
+
+  return data as T;
+}
+
+export function listAnalyzers(): Promise<Analyzer[]> {
+  return astraFetch<Analyzer[]>('/instruments');
+}
+
+export function getAnalyzer(id: string): Promise<Analyzer> {
+  return astraFetch<Analyzer>(`/instruments/${id}`);
+}
+
+export function createAnalyzer(input: AnalyzerInput): Promise<Analyzer> {
+  return astraFetch<Analyzer>('/instruments', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateAnalyzer(id: string, input: Partial<AnalyzerInput>): Promise<Analyzer> {
+  return astraFetch<Analyzer>(`/instruments/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deleteAnalyzer(id: string): Promise<void> {
+  await astraFetch<unknown>(`/instruments/${id}`, { method: 'DELETE' });
+}
+
+export function restartAnalyzer(id: string): Promise<{ ok: boolean; runtime: AnalyzerRuntime | null }> {
+  return astraFetch<{ ok: boolean; runtime: AnalyzerRuntime | null }>(`/instruments/${id}/restart`, {
+    method: 'POST',
+  });
+}
+
+export function listProfiles(): Promise<AnalyzerProfile[]> {
+  return astraFetch<AnalyzerProfile[]>('/profiles');
+}
+
+export function listMessages(instrumentId: string, limit = 200): Promise<AnalyzerMessage[]> {
+  return astraFetch<AnalyzerMessage[]>(
+    `/messages?instrumentId=${encodeURIComponent(instrumentId)}&limit=${limit}`,
+  );
+}
+
+export function formatEndpoint(analyzer: Pick<Analyzer, 'mode' | 'host' | 'port'>): string {
+  return analyzer.mode === 'client'
+    ? `${analyzer.host || '—'}:${analyzer.port}`
+    : `0.0.0.0:${analyzer.port}`;
+}

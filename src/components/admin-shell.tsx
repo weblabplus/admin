@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import {
+  Activity,
   CalendarDays,
   ChevronRight,
   FlaskConical,
@@ -37,6 +38,10 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: 'Γενικά',
     items: [{ label: 'Επισκόπηση', icon: LayoutDashboard, href: '/' }],
+  },
+  {
+    title: 'Αναλυτές',
+    items: [{ label: 'Αναλυτές', icon: Activity, href: '/analyzers' }],
   },
   {
     title: 'Διαχείριση',
