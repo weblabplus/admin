@@ -47,6 +47,8 @@ export interface Analyzer {
   port: number;
   profile: string;
   enabled: boolean;
+  /** Server mode: IP/CIDR allow-list. Κενό = ισχύει το global default. */
+  allowedIps: string[];
   options: AnalyzerOptions;
   runtime?: AnalyzerRuntime | null;
 }
@@ -61,7 +63,12 @@ export interface AnalyzerInput {
   port: number;
   profile?: string;
   enabled?: boolean;
+  allowedIps?: string[];
   options?: Partial<AnalyzerOptions>;
+}
+
+export interface AnalyzerSecurityPolicy {
+  allowedIps: string[];
 }
 
 export interface AnalyzerProfile {
@@ -173,6 +180,19 @@ export function restartAnalyzer(id: string): Promise<{ ok: boolean; runtime: Ana
 
 export function listProfiles(): Promise<AnalyzerProfile[]> {
   return astraFetch<AnalyzerProfile[]>('/profiles');
+}
+
+/** Global default allow-list (fallback για αναλυτές χωρίς δική τους λίστα). */
+export function fetchSecurityPolicy(): Promise<AnalyzerSecurityPolicy> {
+  return astraFetch<AnalyzerSecurityPolicy>('/security');
+}
+
+/** Χωρίζει comma/newline separated λίστα σε καθαρό array. */
+export function parseAllowedIps(value: string): string[] {
+  return value
+    .split(/[\s,]+/)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
 }
 
 export function listMessages(instrumentId: string, limit = 200): Promise<AnalyzerMessage[]> {

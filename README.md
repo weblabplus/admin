@@ -74,6 +74,8 @@ frontend).
   - Πρωτόκολλο (ASTM / HL7), mode (server / client), host, TCP port
   - Ρυθμίσεις πρωτοκόλλου: ASTM checksum, frame size, ACK timeout, reconnect,
     HL7 version, HL7 order message type
+  - **Allow-list ανά αναλυτή** (`allowedIps`): IP/CIDR για εισερχόμενες συνδέσεις
+    server mode· κενό = global `ASTRA_ALLOWED_IPS`, αλλιώς «Όλες οι IP»
   - Ενεργοποίηση/απενεργοποίηση (toggle στη λίστα) και επανεκκίνηση σύνδεσης
   - Διαγραφή με επιβεβαίωση (τα ιστορικά μηνύματα/αποτελέσματα παραμένουν)
 - **Live log ανά αναλυτή** (κουμπί στη γραμμή): εισερχόμενα/εξερχόμενα μηνύματα **και

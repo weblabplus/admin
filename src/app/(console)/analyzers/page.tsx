@@ -17,6 +17,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  fetchSecurityPolicy,
   formatEndpoint,
   listAnalyzers,
   listProfiles,
@@ -28,6 +29,7 @@ import {
   type Analyzer,
   type AnalyzerProfile,
   type AnalyzerProtocol,
+  type AnalyzerSecurityPolicy,
   type RuntimeState,
 } from '@/lib/analyzers';
 import { AnalyzerDialog } from '@/components/analyzer-dialog';
@@ -76,6 +78,7 @@ function relativeTime(value?: string | null) {
 export default function AnalyzersPage() {
   const [analyzers, setAnalyzers] = useState<Analyzer[]>([]);
   const [profiles, setProfiles] = useState<AnalyzerProfile[]>([]);
+  const [policy, setPolicy] = useState<AnalyzerSecurityPolicy | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -95,9 +98,14 @@ export default function AnalyzersPage() {
     if (background) setRefreshing(true);
     else setLoading(true);
     try {
-      const [list, profileList] = await Promise.all([listAnalyzers(), listProfiles()]);
+      const [list, profileList, security] = await Promise.all([
+        listAnalyzers(),
+        listProfiles(),
+        fetchSecurityPolicy().catch(() => ({ allowedIps: [] })),
+      ]);
       setAnalyzers(list);
       setProfiles(profileList);
+      setPolicy(security);
       setLoadError(null);
     } catch (err) {
       setLoadError((err as Error).message || 'Αδυναμία φόρτωσης αναλυτών.');
@@ -359,6 +367,7 @@ export default function AnalyzersPage() {
                   <th className="px-4 py-3 font-semibold">Πρωτόκολλο</th>
                   <th className="px-4 py-3 font-semibold">Σύνδεση</th>
                   <th className="px-4 py-3 font-semibold">Κατάσταση</th>
+                  <th className="px-4 py-3 font-semibold">Πρόσβαση (IP)</th>
                   <th className="px-4 py-3 font-semibold">Ενεργός</th>
                   <th className="px-4 py-3 text-right font-semibold">Ενέργειες</th>
                 </tr>
@@ -420,6 +429,33 @@ export default function AnalyzersPage() {
                           >
                             {runtime.lastError}
                           </p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        {analyzer.allowedIps.length > 0 ? (
+                          <>
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-100">
+                              {analyzer.allowedIps.length === 1
+                                ? analyzer.allowedIps[0]
+                                : `${analyzer.allowedIps.length} κανόνες`}
+                            </span>
+                            <p className="mt-1 max-w-[200px] truncate font-mono text-[11px] text-ink-400" title={analyzer.allowedIps.join(', ')}>
+                              {analyzer.allowedIps.join(', ')}
+                            </p>
+                          </>
+                        ) : policy && policy.allowedIps.length > 0 ? (
+                          <>
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-100">
+                              Global default
+                            </span>
+                            <p className="mt-1 text-[11px] text-ink-400">
+                              {policy.allowedIps.length} κανόνες
+                            </p>
+                          </>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-100">
+                            Όλες οι IP
+                          </span>
                         )}
                       </td>
                       <td className="px-4 py-3">
@@ -494,6 +530,10 @@ export default function AnalyzersPage() {
       <p className="text-[11px] text-ink-400">
         Η κατάσταση ανανεώνεται αυτόματα κάθε {REFRESH_MS / 1000}s. Οι αλλαγές σε
         πρωτόκολλο/mode/host/port εφαρμόζονται άμεσα με επανεκκίνηση της σύνδεσης.
+        {' '}
+        {policy && policy.allowedIps.length > 0
+          ? `Global allow-list: ${policy.allowedIps.join(', ')} (ισχύει όταν ο αναλυτής δεν έχει δική του λίστα).`
+          : 'Δεν υπάρχει global allow-list — ορίστε IP ανά αναλυτή για περιορισμό πρόσβασης.'}
       </p>
 
       {notice && (

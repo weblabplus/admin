@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Loader2, Save, X } from 'lucide-react';
 import {
   createAnalyzer,
+  parseAllowedIps,
   updateAnalyzer,
   type Analyzer,
   type AnalyzerInput,
@@ -22,6 +23,7 @@ interface FormState {
   port: string;
   profile: string;
   enabled: boolean;
+  allowedIps: string;
   checksum: boolean;
   frameSize: string;
   ackTimeoutMs: string;
@@ -42,6 +44,7 @@ function initialState(analyzer: Analyzer | null, profiles: AnalyzerProfile[]): F
     port: String(analyzer?.port ?? 5100),
     profile: analyzer?.profile ?? fallbackProfile,
     enabled: analyzer?.enabled ?? true,
+    allowedIps: (analyzer?.allowedIps ?? []).join('\n'),
     checksum: analyzer?.options?.checksum ?? true,
     frameSize: String(analyzer?.options?.frameSize ?? 240),
     ackTimeoutMs: String(analyzer?.options?.ackTimeoutMs ?? 10000),
@@ -122,6 +125,7 @@ export function AnalyzerDialog({
       port,
       profile: form.profile,
       enabled: form.enabled,
+      allowedIps: parseAllowedIps(form.allowedIps),
       options: {
         checksum: form.checksum,
         frameSize: Number.parseInt(form.frameSize, 10) || 240,
@@ -303,6 +307,28 @@ export function AnalyzerDialog({
                 required
               />
             </div>
+          </div>
+
+          <div className="rounded-xl border border-ink-100 bg-ink-50/60 p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+              Ασφάλεια σύνδεσης
+            </p>
+            <p className="mt-1 text-[11px] text-ink-400">
+              Επιτρεπόμενες IP/CIDR για εισερχόμενες συνδέσεις (server mode). Μία ανά γραμμή
+              ή χωρισμένες με κόμμα. Κενό = χρήση global <code>ASTRA_ALLOWED_IPS</code>.
+            </p>
+            <textarea
+              id="analyzer-allowed-ips"
+              className="mt-2 w-full rounded-lg border border-ink-100 bg-white px-3 py-2 font-mono text-xs text-ink-700 focus:border-primary-400 focus:outline-none"
+              rows={3}
+              spellCheck={false}
+              value={form.allowedIps}
+              onChange={(e) => set('allowedIps', e.target.value)}
+              placeholder={'203.0.113.10\n192.168.10.0/24'}
+            />
+            <p className="mt-1 text-[11px] text-ink-400">
+              Υποστηρίζεται <code>*</code> για όλες τις διευθύνσεις (όχι προτεινόμενο).
+            </p>
           </div>
 
           <div className="rounded-xl border border-ink-100 bg-ink-50/60 p-4">
