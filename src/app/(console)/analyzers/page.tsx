@@ -5,6 +5,7 @@ import {
   Activity,
   AlertCircle,
   CheckCircle2,
+  Copy,
   Loader2,
   Microscope,
   Pencil,
@@ -93,6 +94,7 @@ export default function AnalyzersPage() {
   const [logFor, setLogFor] = useState<Analyzer | null>(null);
   const [deleting, setDeleting] = useState<Analyzer | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const load = useCallback(async (background = false) => {
     if (background) setRefreshing(true);
@@ -224,6 +226,30 @@ export default function AnalyzersPage() {
   const openEdit = (analyzer: Analyzer) => {
     setEditing(analyzer);
     setDialogOpen(true);
+  };
+
+  /** Endpoint που δηλώνει ο αναλυτής + πηγή (χειροκίνητο / tunnel / τοπικό). */
+  const endpointOf = (analyzer: Analyzer) => {
+    const endpoint = analyzer.effectiveEndpoint || formatEndpoint(analyzer);
+    const source: 'manual' | 'tunnel' | 'local' | 'peer' = analyzer.publicEndpoint?.trim()
+      ? 'manual'
+      : analyzer.tunnel
+        ? 'tunnel'
+        : analyzer.mode === 'client'
+          ? 'peer'
+          : 'local';
+    return { endpoint, source };
+  };
+
+  const copyEndpoint = async (analyzer: Analyzer) => {
+    const { endpoint } = endpointOf(analyzer);
+    try {
+      await navigator.clipboard.writeText(endpoint);
+      setCopiedId(analyzer.id);
+      setTimeout(() => setCopiedId((current) => (current === analyzer.id ? null : current)), 1500);
+    } catch {
+      setNotice({ kind: 'error', text: 'Η αντιγραφή δεν είναι διαθέσιμη σε αυτό το περιβάλλον.' });
+    }
   };
 
   return (
@@ -405,6 +431,42 @@ export default function AnalyzersPage() {
                         <p className="font-mono text-[11px] text-ink-400">
                           {formatEndpoint(analyzer)}
                         </p>
+                        {(() => {
+                          const { endpoint, source } = endpointOf(analyzer);
+                          const badge = {
+                            manual: { label: 'endpoint', cls: 'bg-violet-50 text-violet-700 ring-violet-100' },
+                            tunnel: { label: 'ngrok', cls: 'bg-amber-50 text-amber-700 ring-amber-100' },
+                            local: { label: 'τοπικό', cls: 'bg-ink-50 text-ink-500 ring-ink-100' },
+                            peer: { label: 'peer', cls: 'bg-sky-50 text-sky-700 ring-sky-100' },
+                          }[source];
+                          return (
+                            <div className="mt-1.5 flex items-center gap-1.5">
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ring-1 ring-inset ${badge.cls}`}
+                              >
+                                {badge.label}
+                              </span>
+                              <span
+                                className="max-w-[190px] truncate font-mono text-[11px] font-semibold text-ink-700"
+                                title={`Ο αναλυτής συνδέεται στο ${endpoint}`}
+                              >
+                                {endpoint}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => void copyEndpoint(analyzer)}
+                                className="rounded p-1 text-ink-400 transition hover:bg-ink-100 hover:text-ink-700"
+                                title="Αντιγραφή endpoint"
+                              >
+                                {copiedId === analyzer.id ? (
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                                ) : (
+                                  <Copy className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td className="px-4 py-3">
                         <span

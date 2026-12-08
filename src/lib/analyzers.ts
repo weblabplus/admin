@@ -36,6 +36,14 @@ export interface AnalyzerRuntime {
   since: string;
 }
 
+export interface AnalyzerTunnel {
+  publicEndpoint: string;
+  proto: string;
+  localPort: number | null;
+  localAddr: string | null;
+  provider: string;
+}
+
 export interface Analyzer {
   id: string;
   code: string;
@@ -49,8 +57,14 @@ export interface Analyzer {
   enabled: boolean;
   /** Server mode: IP/CIDR allow-list. Κενό = ισχύει το global default. */
   allowedIps: string[];
+  /** Χειροκίνητο δημόσιο endpoint για τους αναλυτές (π.χ. ngrok ή DDNS). */
+  publicEndpoint: string | null;
   options: AnalyzerOptions;
   runtime?: AnalyzerRuntime | null;
+  /** Tunnel που προωθεί στην τοπική port (ανιχνεύεται αυτόματα). */
+  tunnel?: AnalyzerTunnel | null;
+  /** Endpoint που πρέπει να δηλώσει ο αναλυτής (manual → tunnel → local). */
+  effectiveEndpoint?: string;
 }
 
 export interface AnalyzerInput {
@@ -64,6 +78,7 @@ export interface AnalyzerInput {
   profile?: string;
   enabled?: boolean;
   allowedIps?: string[];
+  publicEndpoint?: string | null;
   options?: Partial<AnalyzerOptions>;
 }
 
@@ -182,6 +197,11 @@ export function listProfiles(): Promise<AnalyzerProfile[]> {
   return astraFetch<AnalyzerProfile[]>('/profiles');
 }
 
+/** Ενεργά tunnels (ngrok) που ανιχνεύει το astra. */
+export function listTunnels(): Promise<AnalyzerTunnel[]> {
+  return astraFetch<AnalyzerTunnel[]>('/tunnels');
+}
+
 /** Global default allow-list (fallback για αναλυτές χωρίς δική τους λίστα). */
 export function fetchSecurityPolicy(): Promise<AnalyzerSecurityPolicy> {
   return astraFetch<AnalyzerSecurityPolicy>('/security');
@@ -195,8 +215,7 @@ export function parseAllowedIps(value: string): string[] {
     .filter(Boolean);
 }
 
-export function listMessages(instrumentId: string, limit = 200): Promise<AnalyzerMessage[]> {
-  return astraFetch<AnalyzerMessage[]>(
+export function listMessages(instrumentId: string, limit = 200): Promise<AnalyzerMessage[]> {  return astraFetch<AnalyzerMessage[]>(
     `/messages?instrumentId=${encodeURIComponent(instrumentId)}&limit=${limit}`,
   );
 }

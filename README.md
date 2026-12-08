@@ -74,8 +74,12 @@ frontend).
   - Πρωτόκολλο (ASTM / HL7), mode (server / client), host, TCP port
   - Ρυθμίσεις πρωτοκόλλου: ASTM checksum, frame size, ACK timeout, reconnect,
     HL7 version, HL7 order message type
-  - **Allow-list ανά αναλυτή** (`allowedIps`): IP/CIDR για εισερχόμενες συνδέσεις
-    server mode· κενό = global `ASTRA_ALLOWED_IPS`, αλλιώς «Όλες οι IP»
+  - **Endpoint για τους αναλυτές** ανά όργανο (στήλη *Σύνδεση*):
+    - Αυτόματη **ανίχνευση ngrok tunnel** (`http://127.0.0.1:4040`) που προωθεί στην
+      τοπική port → εμφανίζεται με badge `ngrok`
+    - Χειροκίνητο `publicEndpoint` (DDNS/σταθερή IP) → badge `endpoint`
+    - Διαφορετικά τοπικό `0.0.0.0:<port>` → badge `τοπικό`
+    - Κουμπί αντιγραφής του endpoint
   - Ενεργοποίηση/απενεργοποίηση (toggle στη λίστα) και επανεκκίνηση σύνδεσης
   - Διαγραφή με επιβεβαίωση (τα ιστορικά μηνύματα/αποτελέσματα παραμένουν)
 - **Live log ανά αναλυτή** (κουμπί στη γραμμή): εισερχόμενα/εξερχόμενα μηνύματα **και

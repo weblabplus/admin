@@ -24,6 +24,7 @@ interface FormState {
   profile: string;
   enabled: boolean;
   allowedIps: string;
+  publicEndpoint: string;
   checksum: boolean;
   frameSize: string;
   ackTimeoutMs: string;
@@ -45,6 +46,7 @@ function initialState(analyzer: Analyzer | null, profiles: AnalyzerProfile[]): F
     profile: analyzer?.profile ?? fallbackProfile,
     enabled: analyzer?.enabled ?? true,
     allowedIps: (analyzer?.allowedIps ?? []).join('\n'),
+    publicEndpoint: analyzer?.publicEndpoint ?? '',
     checksum: analyzer?.options?.checksum ?? true,
     frameSize: String(analyzer?.options?.frameSize ?? 240),
     ackTimeoutMs: String(analyzer?.options?.ackTimeoutMs ?? 10000),
@@ -126,6 +128,7 @@ export function AnalyzerDialog({
       profile: form.profile,
       enabled: form.enabled,
       allowedIps: parseAllowedIps(form.allowedIps),
+      publicEndpoint: form.publicEndpoint.trim() || null,
       options: {
         checksum: form.checksum,
         frameSize: Number.parseInt(form.frameSize, 10) || 240,
@@ -307,6 +310,28 @@ export function AnalyzerDialog({
                 required
               />
             </div>
+          </div>
+
+          <div className="rounded-xl border border-ink-100 bg-ink-50/60 p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+              Endpoint για τους αναλυτές
+            </p>
+            <p className="mt-1 text-[11px] text-ink-400">
+              Το host:port που δηλώνεις στον αναλυτή. Αν χρησιμοποιείς ngrok, το astra το
+              ανιχνεύει αυτόματα — συμπλήρωσέ το μόνο για DDNS/σταθερή IP.
+            </p>
+            <input
+              id="analyzer-public-endpoint"
+              className="mt-2 w-full rounded-lg border border-ink-100 bg-white px-3 py-2 font-mono text-xs text-ink-700 focus:border-primary-400 focus:outline-none"
+              value={form.publicEndpoint}
+              onChange={(e) => set('publicEndpoint', e.target.value)}
+              placeholder="π.χ. 0.tcp.eu.ngrok.io:18031 ή lab.example.com:5310"
+              spellCheck={false}
+              maxLength={200}
+            />
+            <p className="mt-1 text-[11px] text-ink-400">
+              Κενό = αυτόματη ανίχνευση tunnel, αλλιώς τοπικό <code>0.0.0.0:port</code>.
+            </p>
           </div>
 
           <div className="rounded-xl border border-ink-100 bg-ink-50/60 p-4">
