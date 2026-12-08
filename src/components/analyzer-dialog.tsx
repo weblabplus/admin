@@ -11,6 +11,7 @@ import {
   type AnalyzerMode,
   type AnalyzerProfile,
   type AnalyzerProtocol,
+  type HealthUnit,
 } from '@/lib/analyzers';
 
 interface FormState {
@@ -25,6 +26,7 @@ interface FormState {
   enabled: boolean;
   allowedIps: string;
   publicEndpoint: string;
+  healthUnitId: string;
   checksum: boolean;
   frameSize: string;
   ackTimeoutMs: string;
@@ -47,6 +49,7 @@ function initialState(analyzer: Analyzer | null, profiles: AnalyzerProfile[]): F
     enabled: analyzer?.enabled ?? true,
     allowedIps: (analyzer?.allowedIps ?? []).join('\n'),
     publicEndpoint: analyzer?.publicEndpoint ?? '',
+    healthUnitId: analyzer?.healthUnitId ?? '',
     checksum: analyzer?.options?.checksum ?? true,
     frameSize: String(analyzer?.options?.frameSize ?? 240),
     ackTimeoutMs: String(analyzer?.options?.ackTimeoutMs ?? 10000),
@@ -59,11 +62,13 @@ function initialState(analyzer: Analyzer | null, profiles: AnalyzerProfile[]): F
 export function AnalyzerDialog({
   analyzer,
   profiles,
+  units,
   onClose,
   onSaved,
 }: {
   analyzer: Analyzer | null;
   profiles: AnalyzerProfile[];
+  units: HealthUnit[];
   onClose: () => void;
   onSaved: (analyzer: Analyzer) => void;
 }) {
@@ -129,6 +134,7 @@ export function AnalyzerDialog({
       enabled: form.enabled,
       allowedIps: parseAllowedIps(form.allowedIps),
       publicEndpoint: form.publicEndpoint.trim() || null,
+      healthUnitId: form.healthUnitId || null,
       options: {
         checksum: form.checksum,
         frameSize: Number.parseInt(form.frameSize, 10) || 240,
@@ -310,6 +316,29 @@ export function AnalyzerDialog({
                 required
               />
             </div>
+          </div>
+
+          <div className="rounded-xl border border-ink-100 bg-ink-50/60 p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+              Μονάδα υγείας
+            </p>
+            <p className="mt-1 text-[11px] text-ink-400">
+              Ο αναλυτής εκτελεί μόνο τις εξετάσεις της μονάδας (μέσω LOINC). Χωρίς μονάδα
+              δεν γίνεται φιλτράρισμα εξετάσεων.
+            </p>
+            <select
+              id="analyzer-health-unit"
+              className="admin-input mt-2"
+              value={form.healthUnitId}
+              onChange={(e) => set('healthUnitId', e.target.value)}
+            >
+              <option value="">— Χωρίς μονάδα —</option>
+              {units.map((unit) => (
+                <option key={unit.id} value={unit.id}>
+                  {unit.name} ({unit.code})
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="rounded-xl border border-ink-100 bg-ink-50/60 p-4">

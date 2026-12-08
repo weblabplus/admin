@@ -22,6 +22,7 @@ import {
   formatEndpoint,
   listAnalyzers,
   listProfiles,
+  listUnits,
   restartAnalyzer,
   updateAnalyzer,
   MODE_LABELS,
@@ -31,6 +32,7 @@ import {
   type AnalyzerProfile,
   type AnalyzerProtocol,
   type AnalyzerSecurityPolicy,
+  type HealthUnit,
   type RuntimeState,
 } from '@/lib/analyzers';
 import { AnalyzerDialog } from '@/components/analyzer-dialog';
@@ -80,6 +82,7 @@ export default function AnalyzersPage() {
   const [analyzers, setAnalyzers] = useState<Analyzer[]>([]);
   const [profiles, setProfiles] = useState<AnalyzerProfile[]>([]);
   const [policy, setPolicy] = useState<AnalyzerSecurityPolicy | null>(null);
+  const [units, setUnits] = useState<HealthUnit[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -100,14 +103,16 @@ export default function AnalyzersPage() {
     if (background) setRefreshing(true);
     else setLoading(true);
     try {
-      const [list, profileList, security] = await Promise.all([
+      const [list, profileList, security, unitList] = await Promise.all([
         listAnalyzers(),
         listProfiles(),
         fetchSecurityPolicy().catch(() => ({ allowedIps: [] })),
+        listUnits().catch(() => [] as HealthUnit[]),
       ]);
       setAnalyzers(list);
       setProfiles(profileList);
       setPolicy(security);
+      setUnits(unitList);
       setLoadError(null);
     } catch (err) {
       setLoadError((err as Error).message || 'Αδυναμία φόρτωσης αναλυτών.');
@@ -417,6 +422,14 @@ export default function AnalyzersPage() {
                               {analyzer.code}
                               {analyzer.model ? ` · ${analyzer.model}` : ''}
                             </p>
+                            <p className="mt-0.5 text-[11px] text-ink-400">
+                              {analyzer.healthUnitId
+                                ? `Μονάδα: ${
+                                    units.find((unit) => unit.id === analyzer.healthUnitId)?.name ??
+                                    analyzer.healthUnitId
+                                  }`
+                                : 'Χωρίς μονάδα'}
+                            </p>
                           </div>
                         </div>
                       </td>
@@ -617,6 +630,7 @@ export default function AnalyzersPage() {
         <AnalyzerDialog
           analyzer={editing}
           profiles={profiles}
+          units={units}
           onClose={() => setDialogOpen(false)}
           onSaved={(saved) => {
             setDialogOpen(false);

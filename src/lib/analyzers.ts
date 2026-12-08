@@ -65,6 +65,8 @@ export interface Analyzer {
   tunnel?: AnalyzerTunnel | null;
   /** Endpoint που πρέπει να δηλώσει ο αναλυτής (manual → tunnel → local). */
   effectiveEndpoint?: string;
+  /** Μονάδα υγείας / ιατρείο στο οποίο ανήκει ο αναλυτής. */
+  healthUnitId?: string | null;
 }
 
 export interface AnalyzerInput {
@@ -79,7 +81,51 @@ export interface AnalyzerInput {
   enabled?: boolean;
   allowedIps?: string[];
   publicEndpoint?: string | null;
+  healthUnitId?: string | null;
   options?: Partial<AnalyzerOptions>;
+}
+
+export interface HealthUnit {
+  id: string;
+  userId: string | null;
+  code: string;
+  name: string;
+  active: boolean;
+  examCount?: number;
+}
+
+export interface ExamMapping {
+  id: string;
+  examCode: string;
+  examName: string;
+  loincCode: string;
+  analyzerCode: string | null;
+  analyzerName: string | null;
+  unit: string | null;
+  refLow: number | null;
+  refHigh: number | null;
+  specimen: string | null;
+  active: boolean;
+}
+
+export interface UnitExam {
+  id: string;
+  unitId: string;
+  active: boolean;
+  exam: ExamMapping;
+}
+
+export interface WorklistItem {
+  unitId: string;
+  unitCode: string;
+  unitName: string;
+  orderCode: string;
+  sampleId: string;
+  examCode: string;
+  examName: string;
+  loincCode: string;
+  analyzerCode: string | null;
+  unitOfMeasure: string | null;
 }
 
 export interface AnalyzerSecurityPolicy {
@@ -200,6 +246,40 @@ export function listProfiles(): Promise<AnalyzerProfile[]> {
 /** Ενεργά tunnels (ngrok) που ανιχνεύει το astra. */
 export function listTunnels(): Promise<AnalyzerTunnel[]> {
   return astraFetch<AnalyzerTunnel[]>('/tunnels');
+}
+
+// ── Μονάδες υγείας & πίνακας σύνδεσης εξετάσεων ──────────────
+
+export function listUnits(): Promise<HealthUnit[]> {
+  return astraFetch<HealthUnit[]>('/units');
+}
+
+export function createUnit(input: { code: string; name: string }): Promise<HealthUnit> {
+  return astraFetch<HealthUnit>('/units', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function listUnitExams(unitId: string): Promise<UnitExam[]> {
+  return astraFetch<UnitExam[]>(`/units/${unitId}/exams`);
+}
+
+export function addUnitExam(unitId: string, examMappingId: string): Promise<UnitExam> {
+  return astraFetch<UnitExam>(`/units/${unitId}/exams`, {
+    method: 'POST',
+    body: JSON.stringify({ examMappingId }),
+  });
+}
+
+export async function removeUnitExam(unitId: string, examMappingId: string): Promise<void> {
+  await astraFetch<unknown>(`/units/${unitId}/exams/${examMappingId}`, { method: 'DELETE' });
+}
+
+export function listExamMappings(query?: string): Promise<ExamMapping[]> {
+  const suffix = query?.trim() ? `?query=${encodeURIComponent(query.trim())}` : '';
+  return astraFetch<ExamMapping[]>(`/exam-mappings${suffix}`);
+}
+
+export function getWorklist(instrumentId: string): Promise<{ items: WorklistItem[] }> {
+  return astraFetch<{ items: WorklistItem[] }>(`/instruments/${instrumentId}/worklist`);
 }
 
 /** Global default allow-list (fallback για αναλυτές χωρίς δική τους λίστα). */
