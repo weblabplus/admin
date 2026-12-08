@@ -15,14 +15,21 @@ import {
 } from 'lucide-react';
 import {
   addUnitExam,
+  assignUnitMember,
   createUnit,
+  listDirectoryUsers,
   listExamMappings,
   listUnitExams,
+  listUnitMembers,
   listUnits,
   removeUnitExam,
+  removeUnitMember,
+  syncUnitsFromHdyka,
+  type DirectoryUser,
   type ExamMapping,
   type HealthUnit,
   type UnitExam,
+  type UnitMember,
 } from '@/lib/analyzers';
 
 export default function UnitsPage() {
@@ -36,6 +43,9 @@ export default function UnitsPage() {
   const [loadingExams, setLoadingExams] = useState(false);
   const [catalog, setCatalog] = useState<ExamMapping[]>([]);
   const [catalogQuery, setCatalogQuery] = useState('');
+  const [members, setMembers] = useState<UnitMember[]>([]);
+  const [directory, setDirectory] = useState<DirectoryUser[]>([]);
+  const [memberQuery, setMemberQuery] = useState('');
   const [busy, setBusy] = useState(false);
 
   const [newCode, setNewCode] = useState('');
@@ -74,9 +84,32 @@ export default function UnitsPage() {
   }, []);
 
   useEffect(() => {
-    if (selectedId) void loadExams(selectedId);
-    else setUnitExams([]);
+    if (selectedId) {
+      void loadExams(selectedId);
+      void listUnitMembers(selectedId)
+        .then(setMembers)
+        .catch(() => setMembers([]));
+    } else {
+      setUnitExams([]);
+      setMembers([]);
+    }
   }, [selectedId, loadExams]);
+
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const list = await listDirectoryUsers(memberQuery);
+        if (active) setDirectory(list);
+      } catch {
+        if (active) setDirectory([]);
+      }
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [memberQuery]);
 
   useEffect(() => {
     let active = true;
@@ -151,6 +184,63 @@ export default function UnitsPage() {
   const assignedIds = new Set(unitExams.map((entry) => entry.exam.id));
   const available = catalog.filter((exam) => !assignedIds.has(exam.id));
 
+  const handleSync = async () => {
+    setBusy(true);
+    try {
+      const result = await syncUnitsFromHdyka();
+      setNotice({
+        kind: 'success',
+        text: `Συγχρονισμός ΗΔΥΚΑ: ${result.unitsCreated} νέες μονάδες, ${result.memberships} μέλη, ${result.skipped} χωρίς στοιχεία φορέα.`,
+      });
+      await loadUnits();
+      if (selectedId) {
+        setMembers(await listUnitMembers(selectedId));
+      }
+    } catch (err) {
+      setNotice({ kind: 'error', text: (err as Error).message || 'Αποτυχία συγχρονισμού' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAssignMember = async (user: DirectoryUser) => {
+    if (!selectedId) return;
+    setBusy(true);
+    try {
+      await assignUnitMember(selectedId, {
+        userId: user.id,
+        userName: user.name,
+        userEmail: user.email,
+      });
+      setMembers(await listUnitMembers(selectedId));
+      await loadUnits();
+      setMemberQuery('');
+      setNotice({ kind: 'success', text: `Ο χρήστης ${user.name ?? user.email} συνδέθηκε.` });
+    } catch (err) {
+      setNotice({ kind: 'error', text: (err as Error).message || 'Αποτυχία σύνδεσης χρήστη' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRemoveMember = async (member: UnitMember) => {
+    if (!selectedId) return;
+    setBusy(true);
+    try {
+      await removeUnitMember(selectedId, member.userId);
+      setMembers(await listUnitMembers(selectedId));
+      await loadUnits();
+      setNotice({ kind: 'success', text: 'Ο χρήστης αποσυνδέθηκε από τη μονάδα.' });
+    } catch (err) {
+      setNotice({ kind: 'error', text: (err as Error).message || 'Αποτυχία αποσύνδεσης' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const memberIds = new Set(members.map((member) => member.userId));
+  const assignable = directory.filter((user) => !memberIds.has(user.id));
+
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -172,6 +262,10 @@ export default function UnitsPage() {
         <button type="button" onClick={() => void loadUnits()} disabled={loading} className="admin-btn-ghost">
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
           Ανανέωση
+        </button>
+        <button type="button" onClick={() => void handleSync()} disabled={busy} className="admin-btn-primary">
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+          Συγχρονισμός από ΗΔΥΚΑ
         </button>
       </section>
 
@@ -229,10 +323,18 @@ export default function UnitsPage() {
                   >
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-semibold text-ink-900">{unit.name}</span>
-                      <span className="block font-mono text-[11px] text-ink-400">{unit.code}</span>
+                      <span className="block font-mono text-[11px] text-ink-400">
+                        {unit.code}
+                        {unit.vatNumber ? ` · ΑΦΜ ${unit.vatNumber}` : ''}
+                      </span>
                     </span>
-                    <span className="shrink-0 rounded-md bg-ink-50 px-1.5 py-0.5 text-[10px] font-semibold text-ink-500">
-                      {unit.examCount ?? 0} εξετάσεις
+                    <span className="shrink-0 space-y-1 text-right">
+                      <span className="block rounded-md bg-ink-50 px-1.5 py-0.5 text-[10px] font-semibold text-ink-500">
+                        {unit.examCount ?? 0} εξετάσεις
+                      </span>
+                      <span className="block rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700">
+                        {unit.memberCount ?? 0} χρήστες
+                      </span>
                     </span>
                   </button>
                 </li>
@@ -252,11 +354,90 @@ export default function UnitsPage() {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-base font-semibold text-ink-900">{selected.name}</h2>
-                  <p className="font-mono text-[11px] text-ink-400">{selected.code}</p>
+                  <p className="font-mono text-[11px] text-ink-400">
+                    {selected.code}
+                    {selected.vatNumber ? ` · ΑΦΜ ${selected.vatNumber}` : ''}
+                    {selected.hdykaUnitId ? ` · ΗΔΥΚΑ ${selected.hdykaUnitId}` : ''}
+                  </p>
                 </div>
                 <span className="rounded-full bg-primary-50 px-2.5 py-1 text-[11px] font-semibold text-primary-700">
                   {unitExams.filter((entry) => entry.active).length} ενεργές εξετάσεις
                 </span>
+              </div>
+
+              <div>
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+                  Χρήστες μονάδας ({members.length})
+                </p>
+                {members.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-ink-100 px-3 py-4 text-center text-sm text-ink-400">
+                    Κανένας χρήστης. Σύνδεσε από τη λίστα ή τρέξε συγχρονισμό ΗΔΥΚΑ.
+                  </p>
+                ) : (
+                  <ul className="flex flex-wrap gap-2">
+                    {members.map((member) => (
+                      <li
+                        key={member.id}
+                        className="flex items-center gap-2 rounded-full border border-ink-100 bg-white px-2.5 py-1 text-xs text-ink-700"
+                      >
+                        <span className="font-medium">{member.userName ?? member.userEmail}</span>
+                        <span className="font-mono text-[10px] text-ink-400">{member.userEmail}</span>
+                        <span
+                          className={`rounded px-1 py-0.5 text-[9px] font-semibold uppercase ${
+                            member.source === 'hdyka'
+                              ? 'bg-sky-50 text-sky-700'
+                              : 'bg-ink-50 text-ink-500'
+                          }`}
+                        >
+                          {member.source === 'hdyka' ? 'ΗΔΥΚΑ' : 'manual'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleRemoveMember(member)}
+                          disabled={busy}
+                          className="rounded p-0.5 text-ink-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
+                          title="Αποσύνδεση χρήστη"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                <div className="relative mt-3">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-300" />
+                  <input
+                    className="admin-input pl-9"
+                    placeholder="Αναζήτηση χρήστη (όνομα/email) για σύνδεση…"
+                    value={memberQuery}
+                    onChange={(e) => setMemberQuery(e.target.value)}
+                  />
+                </div>
+                {memberQuery.trim().length > 0 && (
+                  <ul className="mt-2 max-h-40 divide-y divide-ink-50 overflow-auto rounded-lg border border-ink-100">
+                    {assignable.length === 0 && (
+                      <li className="px-3 py-3 text-center text-xs text-ink-400">Κανένας διαθέσιμος χρήστης.</li>
+                    )}
+                    {assignable.map((user) => (
+                      <li key={user.id} className="flex items-center gap-2 px-3 py-2">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm text-ink-800">{user.name ?? '—'}</span>
+                          <span className="block font-mono text-[11px] text-ink-400">{user.email}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleAssignMember(user)}
+                          disabled={busy}
+                          className="rounded-lg p-1.5 text-ink-500 transition hover:bg-primary-50 hover:text-primary-700 disabled:opacity-40"
+                          title="Σύνδεση στη μονάδα"
+                        >
+                          <Plus className="h-4 w-4" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
 
               <div>

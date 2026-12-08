@@ -90,8 +90,35 @@ export interface HealthUnit {
   userId: string | null;
   code: string;
   name: string;
+  vatNumber?: string | null;
+  hdykaUnitId?: string | null;
   active: boolean;
   examCount?: number;
+  members?: UnitMember[];
+  memberCount?: number;
+}
+
+export interface UnitMember {
+  id: string;
+  unitId: string;
+  userId: string;
+  userName: string | null;
+  userEmail: string | null;
+  source: 'hdyka' | 'manual';
+}
+
+export interface DirectoryUser {
+  id: string;
+  name: string | null;
+  email: string | null;
+}
+
+export interface UnitSyncResult {
+  users: number;
+  unitsCreated: number;
+  unitsUpdated: number;
+  memberships: number;
+  skipped: number;
 }
 
 export interface ExamMapping {
@@ -280,6 +307,35 @@ export function listExamMappings(query?: string): Promise<ExamMapping[]> {
 
 export function getWorklist(instrumentId: string): Promise<{ items: WorklistItem[] }> {
   return astraFetch<{ items: WorklistItem[] }>(`/instruments/${instrumentId}/worklist`);
+}
+
+/** Συγχρονισμός μονάδων/μελών από τα στοιχεία φορέα του ΗΔΥΚΑ. */
+export function syncUnitsFromHdyka(): Promise<UnitSyncResult> {
+  return astraFetch<UnitSyncResult>('/units/sync', { method: 'POST' });
+}
+
+/** Χρήστες της εφαρμογής (neon_auth) για ανάθεση σε μονάδα. */
+export function listDirectoryUsers(query?: string): Promise<DirectoryUser[]> {
+  const suffix = query?.trim() ? `?query=${encodeURIComponent(query.trim())}` : '';
+  return astraFetch<DirectoryUser[]>(`/users${suffix}`);
+}
+
+export function listUnitMembers(unitId: string): Promise<UnitMember[]> {
+  return astraFetch<UnitMember[]>(`/units/${unitId}/users`);
+}
+
+export function assignUnitMember(
+  unitId: string,
+  user: { userId: string; userName?: string | null; userEmail?: string | null },
+): Promise<UnitMember> {
+  return astraFetch<UnitMember>(`/units/${unitId}/users`, {
+    method: 'POST',
+    body: JSON.stringify(user),
+  });
+}
+
+export async function removeUnitMember(unitId: string, userId: string): Promise<void> {
+  await astraFetch<unknown>(`/units/${unitId}/users/${userId}`, { method: 'DELETE' });
 }
 
 /** Global default allow-list (fallback για αναλυτές χωρίς δική τους λίστα). */
